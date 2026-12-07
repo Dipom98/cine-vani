@@ -1,39 +1,67 @@
 "use client";
 
-import { Clock, ExternalLink, Film, Star } from "lucide-react";
-import type { MovieItem } from "@/types/movie";
+import {
+  Bookmark,
+  BookmarkCheck,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Film,
+  Star,
+} from "lucide-react";
+import { ALL_PLATFORMS_MAP } from "@/lib/constants";
+import type { MovieItem, WatchStatus } from "@/types/movie";
 
 interface MovieCardProps {
   movie: MovieItem;
+  watchStatus?: WatchStatus;
+  savingStatus?: boolean;
   onSelect: (movie: MovieItem) => void;
+  onSetWatchStatus: (movie: MovieItem, targetStatus: WatchStatus) => void;
 }
 
-function formatHindiBadge(matchType: MovieItem["hindiMatchType"]): string {
-  switch (matchType) {
-    case "original":
-      return "Hindi Original";
-    case "dubbed":
-      return "Hindi Dubbed";
-    default:
-      return "Hindi Audio";
+function formatBadgeLabel(movie: MovieItem): string {
+  if (movie.hindiMatchType === "south_indian_hindi_dub") {
+    return movie.originTag
+      ? `${movie.originTag} · Hindi Dub`
+      : "South Indian · Hindi Dub";
   }
+  if (movie.hindiMatchType === "original") {
+    return "Hindi Original";
+  }
+  if (movie.hindiMatchType === "dubbed") {
+    return "Hindi Dubbed";
+  }
+  if (movie.hindiMatchType === "other_language") {
+    return movie.originTag ? `${movie.originTag} Cinema` : "Multi-Audio";
+  }
+  return "Hindi Audio";
 }
 
-export function MovieCard({ movie, onSelect }: MovieCardProps) {
-  const netflixOffers = movie.offers.filter((o) => o.serviceId === "netflix");
-  const primeOffers = movie.offers.filter((o) => o.serviceId === "prime");
+export function MovieCard({
+  movie,
+  watchStatus,
+  savingStatus = false,
+  onSelect,
+  onSetWatchStatus,
+}: MovieCardProps) {
+  const offersByPlatform = new Map<string, string[]>();
+  for (const offer of movie.offers) {
+    const existing = offersByPlatform.get(offer.serviceId) ?? [];
+    if (!existing.includes(offer.countryCode)) {
+      existing.push(offer.countryCode);
+    }
+    offersByPlatform.set(offer.serviceId, existing);
+  }
 
-  const netflixRegions = Array.from(
-    new Set(netflixOffers.map((o) => o.countryCode)),
-  );
-  const primeRegions = Array.from(
-    new Set(primeOffers.map((o) => o.countryCode)),
-  );
+  const primaryOffer = movie.offers[0];
+  const primaryWatchUrl = primaryOffer?.link ?? movie.imdbUrl;
+  const primaryPlatformName = primaryOffer
+    ? ALL_PLATFORMS_MAP[primaryOffer.serviceId]?.name || primaryOffer.serviceName
+    : "IMDb";
 
-  const primaryWatchUrl =
-    netflixOffers[0]?.link ?? primeOffers[0]?.link ?? movie.imdbUrl;
-  const primaryWatchLabel =
-    netflixOffers.length > 0 ? "Watch on Netflix" : "Watch on Prime";
+  const isWant = watchStatus === "want_to_watch";
+  const isWatched = watchStatus === "watched";
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#13151C] transition-colors hover:border-white/25">
@@ -63,9 +91,21 @@ export function MovieCard({ movie, onSelect }: MovieCardProps) {
             {movie.ratingOutOf10.toFixed(1)}
           </span>
           <span className="rounded-md bg-black/80 px-2 py-0.5 text-[11px] font-medium text-[#FDBA74] ring-1 ring-[#F97316]/40">
-            {formatHindiBadge(movie.hindiMatchType)}
+            {formatBadgeLabel(movie)}
           </span>
         </div>
+
+        {isWatched ? (
+          <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-emerald-950/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/40">
+            <CheckCircle2 className="h-3 w-3" />
+            <span>Watched</span>
+          </div>
+        ) : isWant ? (
+          <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-amber-950/90 px-2 py-0.5 text-[11px] font-semibold text-[#F5C518] ring-1 ring-[#F5C518]/40">
+            <BookmarkCheck className="h-3 w-3" />
+            <span>In Watchlist</span>
+          </div>
+        ) : null}
       </button>
 
       <div className="flex flex-1 flex-col gap-3 p-3.5">
@@ -102,23 +142,63 @@ export function MovieCard({ movie, onSelect }: MovieCardProps) {
 
         {/* Platform + Region Chips */}
         <div className="mt-auto flex flex-col gap-1.5 pt-1">
-          {netflixOffers.length > 0 ? (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-[#E50914]/30 bg-[#E50914]/10 px-2.5 py-1 text-[11px]">
-              <span className="font-semibold text-[#F87171]">Netflix</span>
-              <span className="truncate font-mono text-[10px] text-[#F4F1EA]/90">
-                {netflixRegions.join(", ")}
-              </span>
-            </div>
-          ) : null}
+          {Array.from(offersByPlatform.entries())
+            .slice(0, 3)
+            .map(([platformId, regions]) => {
+              const style = ALL_PLATFORMS_MAP[platformId] ?? {
+                name: platformId,
+                textClass: "text-[#F4F1EA]",
+                bgClass: "border-white/20 bg-white/10",
+              };
+              return (
+                <div
+                  key={platformId}
+                  className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-[11px] ${style.bgClass}`}
+                >
+                  <span className={`font-semibold ${style.textClass}`}>
+                    {style.name}
+                  </span>
+                  <span className="truncate font-mono text-[10px] text-[#F4F1EA]/90">
+                    {regions.join(", ")}
+                  </span>
+                </div>
+              );
+            })}
+        </div>
 
-          {primeOffers.length > 0 ? (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-[#00A8E1]/30 bg-[#00A8E1]/10 px-2.5 py-1 text-[11px]">
-              <span className="font-semibold text-[#38BDF8]">Prime Video</span>
-              <span className="truncate font-mono text-[10px] text-[#F4F1EA]/90">
-                {primeRegions.join(", ")}
-              </span>
-            </div>
-          ) : null}
+        {/* Watchlist + Watched Actions */}
+        <div className="grid grid-cols-2 gap-1.5 pt-1">
+          <button
+            type="button"
+            disabled={savingStatus}
+            onClick={() => onSetWatchStatus(movie, "want_to_watch")}
+            className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518] ${
+              isWant
+                ? "border-[#F5C518]/60 bg-[#F5C518]/15 text-[#F5C518]"
+                : "border-white/10 bg-[#1B1E28]/70 text-[#D4D7DF] hover:border-white/25"
+            }`}
+          >
+            {isWant ? (
+              <BookmarkCheck className="h-3.5 w-3.5" />
+            ) : (
+              <Bookmark className="h-3.5 w-3.5" />
+            )}
+            <span>{isWant ? "Saved" : "Watchlist"}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={savingStatus}
+            onClick={() => onSetWatchStatus(movie, "watched")}
+            className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518] ${
+              isWatched
+                ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300"
+                : "border-white/10 bg-[#1B1E28]/70 text-[#D4D7DF] hover:border-white/25"
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>{isWatched ? "Watched" : "Mark Watched"}</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
@@ -128,8 +208,8 @@ export function MovieCard({ movie, onSelect }: MovieCardProps) {
             rel="noopener noreferrer"
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-[#1B1E28] px-2.5 py-1.5 text-xs font-medium text-[#F4F1EA] transition hover:border-white/30 hover:bg-[#242836] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518]"
           >
-            <span>{primaryWatchLabel}</span>
-            <ExternalLink className="h-3 w-3" />
+            <span className="truncate">Watch · {primaryPlatformName}</span>
+            <ExternalLink className="h-3 w-3 shrink-0" />
           </a>
           <a
             href={movie.imdbUrl}

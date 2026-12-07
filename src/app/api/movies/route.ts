@@ -3,17 +3,31 @@ import { DEFAULT_FILTERS } from "@/lib/constants";
 import { fetchMoviesFromApi, StreamingApiError } from "@/lib/streaming-api";
 import type {
   AccessTypeFilter,
+  CinemaScope,
   HindiLanguageMode,
   MovieFilters,
-  PlatformFilter,
-  SearchMode,
+  PlatformMatchMode,
   SortDirection,
   SortOption,
+  SouthIndianLanguage,
 } from "@/types/movie";
 
-const VALID_MODES = new Set<SearchMode>(["discover", "recent", "title"]);
-const VALID_HINDI_MODES = new Set<HindiLanguageMode>(["all", "original", "dubbed"]);
-const VALID_PLATFORMS = new Set<PlatformFilter>(["either", "netflix", "prime", "both"]);
+const VALID_MODES = new Set<MovieFilters["mode"]>(["discover", "recent", "title"]);
+const VALID_SCOPES = new Set<CinemaScope>(["all", "south_indian"]);
+const VALID_SOUTH_LANGS = new Set<SouthIndianLanguage>([
+  "all",
+  "ta",
+  "te",
+  "ml",
+  "kn",
+]);
+const VALID_HINDI_MODES = new Set<HindiLanguageMode>([
+  "all",
+  "original",
+  "dubbed",
+  "custom",
+]);
+const VALID_PLATFORM_MATCH = new Set<PlatformMatchMode>(["any", "all"]);
 const VALID_ACCESS = new Set<AccessTypeFilter>(["all", "subscription"]);
 const VALID_SORT = new Set<SortOption>([
   "popularity_1year",
@@ -34,13 +48,24 @@ function parseFilters(searchParams: URLSearchParams): {
   filters: MovieFilters;
   cursors: Record<string, string>;
 } {
-  const modeParam = searchParams.get("mode") as SearchMode | null;
+  const modeParam = searchParams.get("mode") as MovieFilters["mode"] | null;
+  const scopeParam = searchParams.get("cinemaScope") as CinemaScope | null;
+  const southLangParam = searchParams.get(
+    "southIndianLang",
+  ) as SouthIndianLanguage | null;
   const hindiParam = searchParams.get("hindiMode") as HindiLanguageMode | null;
-  const platformParam = searchParams.get("platform") as PlatformFilter | null;
+  const platformMatchParam = searchParams.get(
+    "platformMatchMode",
+  ) as PlatformMatchMode | null;
   const accessParam = searchParams.get("accessType") as AccessTypeFilter | null;
   const regionModeParam = searchParams.get("regionMode");
   const orderByParam = searchParams.get("orderBy") as SortOption | null;
   const orderDirParam = searchParams.get("orderDirection") as SortDirection | null;
+
+  const platforms = (searchParams.get("platforms") ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
 
   const selectedRegions = (searchParams.get("selectedRegions") ?? "")
     .split(",")
@@ -80,22 +105,38 @@ function parseFilters(searchParams: URLSearchParams): {
   }
 
   const filters: MovieFilters = {
-    mode: modeParam && VALID_MODES.has(modeParam) ? modeParam : DEFAULT_FILTERS.mode,
+    mode:
+      modeParam && VALID_MODES.has(modeParam) ? modeParam : DEFAULT_FILTERS.mode,
+    cinemaScope:
+      scopeParam && VALID_SCOPES.has(scopeParam)
+        ? scopeParam
+        : DEFAULT_FILTERS.cinemaScope,
+    southIndianLang:
+      southLangParam && VALID_SOUTH_LANGS.has(southLangParam)
+        ? southLangParam
+        : DEFAULT_FILTERS.southIndianLang,
     hindiMode:
       hindiParam && VALID_HINDI_MODES.has(hindiParam)
         ? hindiParam
         : DEFAULT_FILTERS.hindiMode,
-    platform:
-      platformParam && VALID_PLATFORMS.has(platformParam)
-        ? platformParam
-        : DEFAULT_FILTERS.platform,
+    audioLanguage: (
+      searchParams.get("audioLanguage") || DEFAULT_FILTERS.audioLanguage
+    ).toLowerCase(),
+    platforms:
+      platforms.length > 0 ? platforms : [...DEFAULT_FILTERS.platforms],
+    platformMatchMode:
+      platformMatchParam && VALID_PLATFORM_MATCH.has(platformMatchParam)
+        ? platformMatchParam
+        : DEFAULT_FILTERS.platformMatchMode,
     accessType:
       accessParam && VALID_ACCESS.has(accessParam)
         ? accessParam
         : DEFAULT_FILTERS.accessType,
     regionMode: regionModeParam === "single" ? "single" : "any",
     selectedRegions:
-      selectedRegions.length > 0 ? selectedRegions : DEFAULT_FILTERS.selectedRegions,
+      selectedRegions.length > 0
+        ? selectedRegions
+        : [...DEFAULT_FILTERS.selectedRegions],
     country: (searchParams.get("country") || DEFAULT_FILTERS.country).toLowerCase(),
     minRating,
     genres,
@@ -143,7 +184,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const message = error instanceof Error ? error.message : "Failed to fetch movies";
+    const message =
+      error instanceof Error ? error.message : "Failed to fetch movies";
     return NextResponse.json(
       { error: message, code: "INTERNAL_ERROR" },
       {

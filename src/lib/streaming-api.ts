@@ -1,13 +1,11 @@
 import * as streamingAvailability from "streaming-availability";
-import type {
-  Change,
-  Show,
-  StreamingOption,
-} from "streaming-availability";
+import type { Change, Show, StreamingOption } from "streaming-availability";
 import {
+  ALL_PLATFORMS_MAP,
   CURATED_COUNTRIES,
   DEFAULT_ANY_REGIONS,
   DEFAULT_GENRES,
+  SOUTH_INDIAN_LANGUAGES,
 } from "@/lib/constants";
 import type {
   AccessTypeFilter,
@@ -16,7 +14,6 @@ import type {
   MovieFilters,
   MovieItem,
   MoviesApiResponse,
-  PlatformFilter,
   StreamingOffer,
 } from "@/types/movie";
 
@@ -37,7 +34,10 @@ function getApiKey(): string | null {
   return raw && raw.length > 0 ? raw : null;
 }
 
-function getClient(): { client: streamingAvailability.Client; keyType: "rapidapi" | "motn" } {
+function getClient(): {
+  client: streamingAvailability.Client;
+  keyType: "rapidapi" | "motn";
+} {
   const apiKey = getApiKey();
   if (!apiKey) {
     throw new StreamingApiError(
@@ -67,31 +67,33 @@ function isHindiCode(code?: string): boolean {
   return normalized === "hin" || normalized === "hi";
 }
 
+function offerMatchesAudio(offer: StreamingOffer, audioCode: string): boolean {
+  const target = audioCode.trim().toLowerCase();
+  if (target === "any") return true;
+  if (target === "hin" || target === "hi") return offer.hasHindiAudio;
+  return offer.audios.some((a) => a.toLowerCase() === target);
+}
+
 function buildCatalogs(
-  platform: PlatformFilter,
+  platforms: string[],
   accessType: AccessTypeFilter,
 ): string[] {
-  const primeCatalog =
-    accessType === "subscription" ? "prime.subscription" : "prime";
-
-  switch (platform) {
-    case "netflix":
-      return ["netflix"];
-    case "prime":
-      return [primeCatalog];
-    case "both":
-    case "either":
-    default:
-      return ["netflix", primeCatalog];
-  }
+  const selected = platforms.length > 0 ? platforms : ["netflix", "prime"];
+  return selected.map((id) => {
+    if (accessType === "subscription" && id === "prime") {
+      return "prime.subscription";
+    }
+    return id;
+  });
 }
 
 function normalizeOffer(
   option: StreamingOption,
   countryCode: string,
+  allowedPlatforms: Set<string>,
 ): StreamingOffer | null {
   const serviceId = option.service?.id?.toLowerCase();
-  if (serviceId !== "netflix" && serviceId !== "prime") {
+  if (!serviceId || !allowedPlatforms.has(serviceId)) {
     return null;
   }
 
@@ -106,7 +108,8 @@ function normalizeOffer(
   return {
     countryCode: countryCode.toUpperCase(),
     serviceId,
-    serviceName: option.service.name || (serviceId === "netflix" ? "Netflix" : "Prime Video"),
+    serviceName:
+      ALL_PLATFORMS_MAP[serviceId]?.name || option.service.name || serviceId,
     type: option.type,
     addonName: option.addon?.name,
     link: option.link,
@@ -125,9 +128,15 @@ function normalizeOffer(
 function extractMatchingOffers(
   show: Show,
   countryCode: string,
-  platform: PlatformFilter,
+  platforms: string[],
   accessType: AccessTypeFilter,
 ): StreamingOffer[] {
+  const allowed = new Set(
+    (platforms.length > 0 ? platforms : ["netflix", "prime"]).map((p) =>
+      p.toLowerCase(),
+    ),
+  );
+
   const countryOptions =
     show.streamingOptions?.[countryCode.toLowerCase()] ??
     show.streamingOptions?.[countryCode.toUpperCase()] ??
@@ -135,15 +144,12 @@ function extractMatchingOffers(
 
   const normalized: StreamingOffer[] = [];
   for (const option of countryOptions) {
-    const offer = normalizeOffer(option, countryCode);
+    const offer = normalizeOffer(option, countryCode, allowed);
     if (!offer) continue;
 
     if (accessType === "subscription" && offer.type !== "subscription") {
       continue;
     }
-
-    if (platform === "netflix" && offer.serviceId !== "netflix") continue;
-    if (platform === "prime" && offer.serviceId !== "prime") continue;
 
     normalized.push(offer);
   }
@@ -157,6 +163,15 @@ function resolveMatchType(
 ): HindiMatchType {
   if (!existing) return incoming;
   if (existing === incoming) return existing;
+  if (
+    existing === "south_indian_hindi_dub" ||
+    incoming === "south_indian_hindi_dub"
+  ) {
+    return "south_indian_hindi_dub";
+  }
+  if (existing === "other_language" || incoming === "other_language") {
+    return existing === "other_language" ? incoming : existing;
+  }
   return "original_and_dubbed";
 }
 
@@ -166,7 +181,7 @@ function mergeShowIntoMap(
   countryCode: string,
   offers: StreamingOffer[],
   matchType: HindiMatchType,
-  changeTimestamp?: number,
+  options?: { changeTimestamp?: number; originTag?: string },
 ): void {
   if (offers.length === 0) return;
 
@@ -204,15 +219,19 @@ function mergeShowIntoMap(
         show.imageSet?.horizontalPoster?.w720 ??
         null,
       hindiMatchType: matchType,
+      originTag: options?.originTag,
       matchedRegions: [regionUpper],
       platforms,
       offers,
-      changeTimestamp,
+      changeTimestamp: options?.changeTimestamp,
     });
     return;
   }
 
   existing.hindiMatchType = resolveMatchType(existing.hindiMatchType, matchType);
+  if (!existing.originTag && options?.originTag) {
+    existing.originTag = options.originTag;
+  }
 
   if (!existing.matchedRegions.includes(regionUpper)) {
     existing.matchedRegions.push(regionUpper);
@@ -235,10 +254,11 @@ function mergeShowIntoMap(
   }
 
   if (
-    changeTimestamp &&
-    (!existing.changeTimestamp || changeTimestamp > existing.changeTimestamp)
+    options?.changeTimestamp &&
+    (!existing.changeTimestamp ||
+      options.changeTimestamp > existing.changeTimestamp)
   ) {
-    existing.changeTimestamp = changeTimestamp;
+    existing.changeTimestamp = options.changeTimestamp;
   }
 }
 
@@ -247,27 +267,37 @@ function finalizeMovieList(
   filters: MovieFilters,
 ): MovieItem[] {
   const minRawRating = Math.round(filters.minRating * 10);
+  const selectedPlatforms =
+    filters.platforms.length > 0 ? filters.platforms : ["netflix", "prime"];
+
   const items = Array.from(movieMap.values()).filter((movie) => {
     if (movie.rawRating < minRawRating) return false;
 
-    if (filters.platform === "both") {
-      const hasNetflix = movie.platforms.includes("netflix");
-      const hasPrime = movie.platforms.includes("prime");
-      if (!hasNetflix || !hasPrime) return false;
+    if (filters.platformMatchMode === "all" && selectedPlatforms.length > 1) {
+      const hasAll = selectedPlatforms.every((p) => movie.platforms.includes(p));
+      if (!hasAll) return false;
     }
 
     if (filters.genres.length > 0) {
       const movieGenreIds = new Set(movie.genres.map((g) => g.id.toLowerCase()));
-      const matchesAllOrAny = filters.genres.some((g) =>
+      const matchesAny = filters.genres.some((g) =>
         movieGenreIds.has(g.toLowerCase()),
       );
-      if (!matchesAllOrAny) return false;
+      if (!matchesAny) return false;
     }
 
-    if (filters.yearMin && movie.releaseYear && movie.releaseYear < filters.yearMin) {
+    if (
+      filters.yearMin &&
+      movie.releaseYear &&
+      movie.releaseYear < filters.yearMin
+    ) {
       return false;
     }
-    if (filters.yearMax && movie.releaseYear && movie.releaseYear > filters.yearMax) {
+    if (
+      filters.yearMax &&
+      movie.releaseYear &&
+      movie.releaseYear > filters.yearMax
+    ) {
       return false;
     }
 
@@ -294,9 +324,11 @@ function finalizeMovieList(
       case "release_date":
         return ((a.releaseYear ?? 0) - (b.releaseYear ?? 0)) * dir;
       case "original_title":
-        return a.title.localeCompare(b.title) * (filters.orderDirection === "asc" ? 1 : -1);
+        return (
+          a.title.localeCompare(b.title) *
+          (filters.orderDirection === "asc" ? 1 : -1)
+        );
       default:
-        // Preserve upstream popularity ordering when equal, boost multi-platform/higher rating slightly
         return (a.rawRating - b.rawRating) * dir;
     }
   });
@@ -311,7 +343,9 @@ function resolveTargetRegions(filters: MovieFilters): string[] {
   const cleaned = filters.selectedRegions
     .map((c) => c.trim().toLowerCase())
     .filter(Boolean);
-  return cleaned.length > 0 ? Array.from(new Set(cleaned)).slice(0, 6) : [...DEFAULT_ANY_REGIONS];
+  return cleaned.length > 0
+    ? Array.from(new Set(cleaned)).slice(0, 6)
+    : [...DEFAULT_ANY_REGIONS];
 }
 
 function handleUpstreamError(error: unknown): never {
@@ -335,7 +369,7 @@ function handleUpstreamError(error: unknown): never {
     }
     if (resp.status === 429) {
       throw new StreamingApiError(
-        "Streaming Availability API rate limit reached (429). Try selecting a single region or wait for your quota refresh.",
+        "Streaming Availability API rate limit reached (429). Narrow to a single region or single language to reduce request volume.",
         429,
         "RATE_LIMITED",
       );
@@ -347,8 +381,117 @@ function handleUpstreamError(error: unknown): never {
     );
   }
 
-  const message = error instanceof Error ? error.message : "Unknown upstream error";
+  const message =
+    error instanceof Error ? error.message : "Unknown upstream error";
   throw new StreamingApiError(message, 502, "UPSTREAM_ERROR");
+}
+
+async function fetchSouthIndianMovies(
+  client: streamingAvailability.Client,
+  filters: MovieFilters,
+  regions: string[],
+  cursors: Record<string, string>,
+): Promise<MoviesApiResponse> {
+  const catalogs = buildCatalogs(filters.platforms, filters.accessType);
+  const ratingMin = Math.max(0, Math.min(100, Math.round(filters.minRating * 10)));
+  const movieMap = new Map<string, MovieItem>();
+  const nextCursors: Record<string, string> = {};
+  let apiRequestsMade = 0;
+  let hasMore = false;
+
+  const targetLangs =
+    filters.southIndianLang === "all"
+      ? SOUTH_INDIAN_LANGUAGES
+      : SOUTH_INDIAN_LANGUAGES.filter((l) => l.iso1 === filters.southIndianLang);
+
+  // If user stays in default Hindi Dubbed mode, require Hindi audio track.
+  // If user switches audioLanguage to "any" or another language, respect that choice.
+  const requiredAudio =
+    filters.hindiMode === "custom" ? filters.audioLanguage : "hin";
+
+  const baseParams = {
+    catalogs,
+    showType: streamingAvailability.ShowType.Movie,
+    genres: filters.genres.length > 0 ? filters.genres : undefined,
+    genresRelation: filters.genres.length > 1 ? ("or" as const) : undefined,
+    yearMin: filters.yearMin,
+    yearMax: filters.yearMax,
+    ratingMin,
+    keyword: filters.query.trim() || undefined,
+    orderBy: filters.orderBy,
+    orderDirection: filters.orderDirection,
+  };
+
+  // Cap regions to 3 when sweeping all 4 South Indian languages simultaneously to conserve quota
+  const sweepRegions =
+    targetLangs.length > 1 && regions.length > 3
+      ? regions.slice(0, 3)
+      : regions;
+
+  const tasks = sweepRegions.flatMap((country) =>
+    targetLangs.map(async (lang) => {
+      const cursorKey = `south:${lang.iso1}:${country}`;
+      apiRequestsMade += 1;
+      const res = await client.showsApi.searchShowsByFilters({
+        ...baseParams,
+        country,
+        showOriginalLanguage: lang.iso1,
+        cursor: cursors[cursorKey],
+      });
+      return { country, lang, cursorKey, res };
+    }),
+  );
+
+  const results = await Promise.all(tasks);
+
+  for (const { country, lang, cursorKey, res } of results) {
+    if (res.hasMore && res.nextCursor) {
+      hasMore = true;
+      nextCursors[cursorKey] = res.nextCursor;
+    }
+
+    for (const show of res.shows) {
+      const offers = extractMatchingOffers(
+        show,
+        country,
+        filters.platforms,
+        filters.accessType,
+      );
+
+      const audioMatchedOffers =
+        requiredAudio === "any"
+          ? offers
+          : offers.filter((o) => offerMatchesAudio(o, requiredAudio));
+
+      if (audioMatchedOffers.length === 0) continue;
+
+      const matchType: HindiMatchType = isHindiCode(requiredAudio)
+        ? "south_indian_hindi_dub"
+        : "other_language";
+
+      mergeShowIntoMap(movieMap, show, country, offers, matchType, {
+        originTag: lang.label,
+      });
+    }
+  }
+
+  const movies = finalizeMovieList(movieMap, filters);
+
+  return {
+    movies,
+    meta: {
+      fetchedAt: new Date().toISOString(),
+      mode: "discover",
+      queriedRegions: sweepRegions.map((r) => r.toUpperCase()),
+      apiRequestsMade,
+      hasMore,
+      nextCursors: Object.keys(nextCursors).length > 0 ? nextCursors : undefined,
+      note:
+        requiredAudio === "hin"
+          ? `Showing South Indian cinema (${targetLangs.map((l) => l.label).join(", ")}) filtered strictly to Hindi-dubbed streaming tracks.`
+          : `Showing South Indian cinema (${targetLangs.map((l) => l.label).join(", ")}) with audio filter: ${requiredAudio.toUpperCase()}.`,
+    },
+  };
 }
 
 async function fetchDiscoverMovies(
@@ -357,7 +500,11 @@ async function fetchDiscoverMovies(
   regions: string[],
   cursors: Record<string, string>,
 ): Promise<MoviesApiResponse> {
-  const catalogs = buildCatalogs(filters.platform, filters.accessType);
+  if (filters.cinemaScope === "south_indian") {
+    return fetchSouthIndianMovies(client, filters, regions, cursors);
+  }
+
+  const catalogs = buildCatalogs(filters.platforms, filters.accessType);
   const ratingMin = Math.max(0, Math.min(100, Math.round(filters.minRating * 10)));
   const movieMap = new Map<string, MovieItem>();
   const nextCursors: Record<string, string> = {};
@@ -377,7 +524,46 @@ async function fetchDiscoverMovies(
     orderDirection: filters.orderDirection,
   };
 
-  if (filters.hindiMode === "original") {
+  if (filters.hindiMode === "custom") {
+    const targetAudio = filters.audioLanguage || "any";
+    const results = await Promise.all(
+      regions.map(async (country) => {
+        const cursorKey = `lang:${targetAudio}:${country}`;
+        apiRequestsMade += 1;
+        const res = await client.showsApi.searchShowsByFilters({
+          ...baseParams,
+          country,
+          cursor: cursors[cursorKey],
+        });
+        return { country, cursorKey, res };
+      }),
+    );
+
+    for (const { country, cursorKey, res } of results) {
+      if (res.hasMore && res.nextCursor) {
+        hasMore = true;
+        nextCursors[cursorKey] = res.nextCursor;
+      }
+      for (const show of res.shows) {
+        const offers = extractMatchingOffers(
+          show,
+          country,
+          filters.platforms,
+          filters.accessType,
+        );
+        const matchingOffers =
+          targetAudio === "any"
+            ? offers
+            : offers.filter((o) => offerMatchesAudio(o, targetAudio));
+        if (matchingOffers.length === 0) continue;
+
+        const matchType: HindiMatchType = isHindiCode(targetAudio)
+          ? "dubbed"
+          : "other_language";
+        mergeShowIntoMap(movieMap, show, country, offers, matchType);
+      }
+    }
+  } else if (filters.hindiMode === "original") {
     const results = await Promise.all(
       regions.map(async (country) => {
         const cursorKey = `orig:${country}`;
@@ -401,14 +587,15 @@ async function fetchDiscoverMovies(
         const offers = extractMatchingOffers(
           show,
           country,
-          filters.platform,
+          filters.platforms,
           filters.accessType,
         );
-        mergeShowIntoMap(movieMap, show, country, offers, "original");
+        mergeShowIntoMap(movieMap, show, country, offers, "original", {
+          originTag: "Hindi",
+        });
       }
     }
   } else if (filters.hindiMode === "all") {
-    // Run both: Hindi-original query + general catalog scan for Hindi-dubbed audio tracks
     const tasks = regions.flatMap((country) => [
       (async () => {
         const cursorKey = `orig:${country}`;
@@ -434,10 +621,8 @@ async function fetchDiscoverMovies(
     ]);
 
     const results = await Promise.all(tasks);
-
     const originalKeys = new Set<string>();
 
-    // Process original Hindi first so Hindi originals retain accurate classification
     for (const item of results) {
       if (item.kind !== "orig") continue;
       if (item.res.hasMore && item.res.nextCursor) {
@@ -448,13 +633,15 @@ async function fetchDiscoverMovies(
         const offers = extractMatchingOffers(
           show,
           item.country,
-          filters.platform,
+          filters.platforms,
           filters.accessType,
         );
         if (offers.length > 0) {
           originalKeys.add(show.imdbId || show.id);
         }
-        mergeShowIntoMap(movieMap, show, item.country, offers, "original");
+        mergeShowIntoMap(movieMap, show, item.country, offers, "original", {
+          originTag: "Hindi",
+        });
       }
     }
 
@@ -468,7 +655,7 @@ async function fetchDiscoverMovies(
         const offers = extractMatchingOffers(
           show,
           item.country,
-          filters.platform,
+          filters.platforms,
           filters.accessType,
         );
         const hindiOffers = offers.filter((o) => o.hasHindiAudio);
@@ -482,10 +669,7 @@ async function fetchDiscoverMovies(
       }
     }
   } else {
-    // dubbed only: scan up to 2 pages per region (capped to conserve API quota)
-    // and exclude Hindi-original titles discovered in the Hindi-original page
-    const originalIdSets = new Map<string, Set<string>>();
-
+    // dubbed only
     await Promise.all(
       regions.map(async (country) => {
         const origIds = new Set<string>();
@@ -498,7 +682,6 @@ async function fetchDiscoverMovies(
         for (const s of origRes.shows) {
           origIds.add(s.imdbId || s.id);
         }
-        originalIdSets.set(country, origIds);
 
         let currentCursor = cursors[`dub:${country}`];
         const maxScanPages = regions.length === 1 ? 2 : 1;
@@ -518,7 +701,7 @@ async function fetchDiscoverMovies(
             const offers = extractMatchingOffers(
               show,
               country,
-              filters.platform,
+              filters.platforms,
               filters.accessType,
             );
             const hasHindiDub = offers.some((o) => o.hasHindiAudio);
@@ -553,7 +736,7 @@ async function fetchDiscoverMovies(
       nextCursors: Object.keys(nextCursors).length > 0 ? nextCursors : undefined,
       note:
         filters.regionMode === "any"
-          ? "Sweeping major Hindi streaming markets. Narrow to a single country for deeper pagination and lower API quota usage."
+          ? "Sweeping major streaming markets. Narrow to a single country for deeper pagination and lower API quota usage."
           : undefined,
     },
   };
@@ -565,11 +748,14 @@ async function fetchRecentMovies(
   regions: string[],
   cursors: Record<string, string>,
 ): Promise<MoviesApiResponse> {
-  const catalogs = buildCatalogs(filters.platform, filters.accessType);
+  const catalogs = buildCatalogs(filters.platforms, filters.accessType);
   const movieMap = new Map<string, MovieItem>();
   const nextCursors: Record<string, string> = {};
   let apiRequestsMade = 0;
   let hasMore = false;
+
+  const targetAudio =
+    filters.hindiMode === "custom" ? filters.audioLanguage : "hin";
 
   const results = await Promise.all(
     regions.map(async (country) => {
@@ -605,23 +791,25 @@ async function fetchRecentMovies(
       const offers = extractMatchingOffers(
         show,
         country,
-        filters.platform,
+        filters.platforms,
         filters.accessType,
       );
-      const hasHindiAudio = offers.some((o) => o.hasHindiAudio);
-      if (!hasHindiAudio) continue;
+      const audioMatches =
+        targetAudio === "any"
+          ? offers.length > 0
+          : offers.some((o) => offerMatchesAudio(o, targetAudio));
+      if (!audioMatches) continue;
 
       const change = changeMap.get(show.id);
-      const matchType: HindiMatchType =
-        filters.hindiMode === "original" ? "original" : "dubbed";
-      mergeShowIntoMap(
-        movieMap,
-        show,
-        country,
-        offers,
-        matchType,
-        change?.timestamp,
-      );
+      const matchType: HindiMatchType = isHindiCode(targetAudio)
+        ? filters.hindiMode === "original"
+          ? "original"
+          : "dubbed"
+        : "other_language";
+
+      mergeShowIntoMap(movieMap, show, country, offers, matchType, {
+        changeTimestamp: change?.timestamp,
+      });
     }
   }
 
@@ -636,7 +824,7 @@ async function fetchRecentMovies(
       apiRequestsMade,
       hasMore,
       nextCursors: Object.keys(nextCursors).length > 0 ? nextCursors : undefined,
-      note: "Showing newest Netflix & Prime Video catalog additions with verified Hindi audio tracks.",
+      note: "Showing newest catalog additions across your selected platforms and language filter.",
     },
   };
 }
@@ -656,13 +844,16 @@ async function fetchTitleSearchMovies(
         queriedRegions: regions.map((r) => r.toUpperCase()),
         apiRequestsMade: 0,
         hasMore: false,
-        note: "Enter a movie title to search across Netflix & Amazon Prime Video.",
+        note: "Enter a movie title to search across your selected streaming platforms.",
       },
     };
   }
 
   const movieMap = new Map<string, MovieItem>();
   let apiRequestsMade = 0;
+
+  const targetAudio =
+    filters.hindiMode === "custom" ? filters.audioLanguage : "hin";
 
   const results = await Promise.all(
     regions.map(async (country) => {
@@ -681,13 +872,19 @@ async function fetchTitleSearchMovies(
       const offers = extractMatchingOffers(
         show,
         country,
-        filters.platform,
+        filters.platforms,
         filters.accessType,
       );
-      const hindiOffers = offers.filter((o) => o.hasHindiAudio);
-      if (hindiOffers.length === 0) continue;
+      const matchingOffers =
+        targetAudio === "any"
+          ? offers
+          : offers.filter((o) => offerMatchesAudio(o, targetAudio));
+      if (matchingOffers.length === 0) continue;
 
-      mergeShowIntoMap(movieMap, show, country, offers, "original_and_dubbed");
+      const matchType: HindiMatchType = isHindiCode(targetAudio)
+        ? "original_and_dubbed"
+        : "other_language";
+      mergeShowIntoMap(movieMap, show, country, offers, matchType);
     }
   }
 
@@ -701,7 +898,7 @@ async function fetchTitleSearchMovies(
       queriedRegions: regions.map((r) => r.toUpperCase()),
       apiRequestsMade,
       hasMore: false,
-      note: "Title search filters results to Netflix / Prime Video availability with Hindi audio and your minimum rating.",
+      note: "Title search filters results to your selected streaming platforms, audio language, and minimum IMDb rating.",
     },
   };
 }
@@ -747,16 +944,10 @@ export async function fetchMetadata(): Promise<MetaApiResponse> {
     ]);
 
     const countries = Object.values(countriesMap)
-      .map((c) => {
-        const serviceIds = new Set(c.services.map((s) => s.id.toLowerCase()));
-        return {
-          code: c.countryCode.toLowerCase(),
-          name: c.name,
-          supportsNetflix: serviceIds.has("netflix"),
-          supportsPrime: serviceIds.has("prime"),
-        };
-      })
-      .filter((c) => c.supportsNetflix || c.supportsPrime)
+      .map((c) => ({
+        code: c.countryCode.toLowerCase(),
+        name: c.name,
+      }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
     const genres = genresList

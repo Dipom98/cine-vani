@@ -1,25 +1,25 @@
-# Hindi OTT Movie Index
+# CineVani — Hindi & South Indian OTT Movie Finder
 
-A standalone Next.js web application for discovering movies available in **Hindi** (original Hindi or Hindi-dubbed audio) on **Netflix** and **Amazon Prime Video**, with live data fetched via the **Streaming Availability API** and direct **IMDb** links and ratings.
+**CineVani** (*Cinema in Your Voice*) is a Next.js web application for discovering Hindi original, Hindi-dubbed, and South Indian (Tamil, Telugu, Malayalam, Kannada) movies across Netflix, Amazon Prime Video, and other OTT platforms — with IMDb ratings/links and personal **Want to Watch** / **Already Watched** lists synced via Supabase.
 
 ## Features
 
-- **Hindi Original & Hindi Dubbed Filtering:** Switch between *Hindi Original or Dubbed*, *Hindi Original Only*, and *Hindi Dubbed Only* (verified against streaming audio track locales).
-- **Platform Filtering:** Filter by *Netflix or Prime Video*, *Netflix Only*, *Prime Video Only*, or *On Both*, plus *Subscription Only* vs *Sub / Rent / Buy*.
-- **Any Region or Single Country:** Sweep multiple major streaming markets (`IN`, `US`, `GB`, `AE`, `CA`, `AU`, `SG`, `DE`) and merge availability per movie, or lock to a single country.
-- **Minimum Rating 6.0 Default:** Adjustable from `0.0` to `9.5`, plus Genre tags, Release Year range, Sort Order, Keyword search, Title Search, and *Just Added (New)* OTT updates.
-- **Always Live Fetches:** Requests bypass Next.js response caching (`cache: "no-store"`) and expose a **Fetch Latest Data** refresh action with request telemetry.
+- **South Indian Cinema Filter:** Filter specifically for Tamil, Telugu, Malayalam, and Kannada movies — defaulting to **Hindi Dubbed Only**, with an optional audio-track selector to browse in Tamil, Telugu, Malayalam, Kannada, English, or any available audio language.
+- **Multi-Platform Selection:** **Netflix** and **Amazon Prime Video** are selected by default, with toggleable support for **JioHotstar**, **ZEE5**, **SonyLIV**, **Apple TV**, **Disney+**, **HBO Max**, **Hulu**, and **MUBI**.
+- **Region & IMDb Filters:** Sweep across multiple regions (`IN`, `US`, `GB`, `AE`, `CA`, `AU`, `SG`, `DE`) or pick a single country from 70 supported markets, and filter by IMDb rating (`6.0+` default, presets + `0.0–9.5` slider), genres, release year, and sort order.
+- **User Accounts & Watchlist:** Sign up / log in with Supabase Auth, save movies to **Want to Watch**, and move them to **Already Watched** with a single click (backed by RLS-protected Postgres).
 
-## Setup
+## Environment Variables
 
-1. Get a free API key from [RapidAPI Streaming Availability](https://rapidapi.com/movie-of-the-night-movie-of-the-night-default/api/streaming-availability) or [Movie of the Night](https://www.movieofthenight.com/about/api).
-2. Add your key to `.env.local` (server-only, gitignored):
+Configure `.env.local` (server-only for `STREAMING_AVAILABILITY_API_KEY`; never commit `.env.local`):
 
 ```env
 STREAMING_AVAILABILITY_API_KEY=your_api_key_here
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_publishable_or_anon_key
 ```
 
-3. Run the development server:
+## Development
 
 ```bash
 npm run dev

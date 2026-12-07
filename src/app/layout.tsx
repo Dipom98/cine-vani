@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hindi OTT Index — Netflix & Prime Video Live Movie Finder",
+  title: "CineVani — Hindi & South Indian OTT Movie Finder",
   description:
-    "Live movie catalog filtered for Hindi original & Hindi dubbed audio across Netflix and Amazon Prime Video with IMDb links and ratings.",
+    "Discover Hindi original & Hindi-dubbed movies, including Tamil, Telugu, Malayalam, and Kannada cinema across Netflix, Prime Video, and top OTT platforms with IMDb ratings and personal watchlists.",
 };
 
 export default function RootLayout({

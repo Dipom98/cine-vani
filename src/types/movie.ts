@@ -1,8 +1,12 @@
-export type SearchMode = "discover" | "recent" | "title";
+export type SearchMode = "discover" | "recent" | "title" | "watchlist" | "watched";
 
-export type HindiLanguageMode = "all" | "original" | "dubbed";
+export type CinemaScope = "all" | "south_indian";
 
-export type PlatformFilter = "either" | "netflix" | "prime" | "both";
+export type SouthIndianLanguage = "all" | "ta" | "te" | "ml" | "kn";
+
+export type HindiLanguageMode = "all" | "original" | "dubbed" | "custom";
+
+export type PlatformMatchMode = "any" | "all";
 
 export type AccessTypeFilter = "all" | "subscription";
 
@@ -16,14 +20,18 @@ export type SortOption =
 export type SortDirection = "desc" | "asc";
 
 export interface MovieFilters {
-  mode: SearchMode;
+  mode: "discover" | "recent" | "title";
+  cinemaScope: CinemaScope;
+  southIndianLang: SouthIndianLanguage;
   hindiMode: HindiLanguageMode;
-  platform: PlatformFilter;
+  audioLanguage: string; // "hin" default, "any", or ISO 639-2 code e.g. "tam", "tel", "mal", "kan", "eng"
+  platforms: string[]; // defaults to ["netflix", "prime"]
+  platformMatchMode: PlatformMatchMode;
   accessType: AccessTypeFilter;
   regionMode: "any" | "single";
-  selectedRegions: string[]; // used when regionMode === "any"
-  country: string; // used when regionMode === "single"
-  minRating: number; // 0 to 10 (converted to 0-100 for Streaming Availability API)
+  selectedRegions: string[];
+  country: string;
+  minRating: number; // 0 to 10 (IMDb / aggregate scale)
   genres: string[];
   yearMin?: number;
   yearMax?: number;
@@ -35,7 +43,7 @@ export interface MovieFilters {
 
 export interface StreamingOffer {
   countryCode: string;
-  serviceId: "netflix" | "prime";
+  serviceId: string;
   serviceName: string;
   type: string; // subscription | rent | buy | addon | free
   addonName?: string;
@@ -51,7 +59,12 @@ export interface StreamingOffer {
   availableSince?: number;
 }
 
-export type HindiMatchType = "original" | "dubbed" | "original_and_dubbed";
+export type HindiMatchType =
+  | "original"
+  | "dubbed"
+  | "original_and_dubbed"
+  | "south_indian_hindi_dub"
+  | "other_language";
 
 export interface MovieItem {
   id: string;
@@ -71,8 +84,9 @@ export interface MovieItem {
   posterUrl: string | null;
   backdropUrl: string | null;
   hindiMatchType: HindiMatchType;
+  originTag?: string; // e.g. "Tamil", "Telugu", "Malayalam", "Kannada", "Hindi"
   matchedRegions: string[];
-  platforms: Array<"netflix" | "prime">;
+  platforms: string[];
   offers: StreamingOffer[];
   changeTimestamp?: number;
 }
@@ -81,12 +95,11 @@ export interface MoviesApiResponse {
   movies: MovieItem[];
   meta: {
     fetchedAt: string;
-    mode: SearchMode;
+    mode: "discover" | "recent" | "title";
     queriedRegions: string[];
     apiRequestsMade: number;
     hasMore: boolean;
     nextCursors?: Record<string, string>;
-    totalBeforePagination?: number;
     note?: string;
   };
 }
@@ -94,7 +107,24 @@ export interface MoviesApiResponse {
 export interface MetaApiResponse {
   configured: boolean;
   keyType: "rapidapi" | "motn" | "none";
-  countries: Array<{ code: string; name: string; supportsNetflix: boolean; supportsPrime: boolean }>;
+  countries: Array<{ code: string; name: string }>;
   genres: Array<{ id: string; name: string }>;
   error?: string;
+}
+
+export type WatchStatus = "want_to_watch" | "watched";
+
+export interface UserMovieRecord {
+  id: string;
+  user_id: string;
+  movie_key: string;
+  imdb_id: string | null;
+  title: string;
+  poster_url: string | null;
+  release_year: number | null;
+  rating: number | null;
+  status: WatchStatus;
+  movie_data: MovieItem;
+  created_at: string;
+  updated_at: string;
 }
