@@ -1,0 +1,155 @@
+import { connection, type NextRequest, NextResponse } from "next/server";
+import { DEFAULT_FILTERS } from "@/lib/constants";
+import { fetchMoviesFromApi, StreamingApiError } from "@/lib/streaming-api";
+import type {
+  AccessTypeFilter,
+  HindiLanguageMode,
+  MovieFilters,
+  PlatformFilter,
+  SearchMode,
+  SortDirection,
+  SortOption,
+} from "@/types/movie";
+
+const VALID_MODES = new Set<SearchMode>(["discover", "recent", "title"]);
+const VALID_HINDI_MODES = new Set<HindiLanguageMode>(["all", "original", "dubbed"]);
+const VALID_PLATFORMS = new Set<PlatformFilter>(["either", "netflix", "prime", "both"]);
+const VALID_ACCESS = new Set<AccessTypeFilter>(["all", "subscription"]);
+const VALID_SORT = new Set<SortOption>([
+  "popularity_1year",
+  "popularity_alltime",
+  "rating",
+  "release_date",
+  "original_title",
+]);
+const VALID_DIRS = new Set<SortDirection>(["asc", "desc"]);
+
+function parseNumberParam(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function parseFilters(searchParams: URLSearchParams): {
+  filters: MovieFilters;
+  cursors: Record<string, string>;
+} {
+  const modeParam = searchParams.get("mode") as SearchMode | null;
+  const hindiParam = searchParams.get("hindiMode") as HindiLanguageMode | null;
+  const platformParam = searchParams.get("platform") as PlatformFilter | null;
+  const accessParam = searchParams.get("accessType") as AccessTypeFilter | null;
+  const regionModeParam = searchParams.get("regionMode");
+  const orderByParam = searchParams.get("orderBy") as SortOption | null;
+  const orderDirParam = searchParams.get("orderDirection") as SortDirection | null;
+
+  const selectedRegions = (searchParams.get("selectedRegions") ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+  const genres = (searchParams.get("genres") ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+  const minRatingRaw = parseNumberParam(searchParams.get("minRating"));
+  const minRating =
+    minRatingRaw !== undefined
+      ? Math.max(0, Math.min(10, minRatingRaw))
+      : DEFAULT_FILTERS.minRating;
+
+  const yearMin = parseNumberParam(searchParams.get("yearMin"));
+  const yearMax = parseNumberParam(searchParams.get("yearMax"));
+
+  let cursors: Record<string, string> = {};
+  const cursorsRaw = searchParams.get("cursors");
+  if (cursorsRaw) {
+    try {
+      const parsed = JSON.parse(cursorsRaw);
+      if (parsed && typeof parsed === "object") {
+        cursors = Object.fromEntries(
+          Object.entries(parsed).filter(
+            (entry): entry is [string, string] =>
+              typeof entry[0] === "string" && typeof entry[1] === "string",
+          ),
+        );
+      }
+    } catch {
+      cursors = {};
+    }
+  }
+
+  const filters: MovieFilters = {
+    mode: modeParam && VALID_MODES.has(modeParam) ? modeParam : DEFAULT_FILTERS.mode,
+    hindiMode:
+      hindiParam && VALID_HINDI_MODES.has(hindiParam)
+        ? hindiParam
+        : DEFAULT_FILTERS.hindiMode,
+    platform:
+      platformParam && VALID_PLATFORMS.has(platformParam)
+        ? platformParam
+        : DEFAULT_FILTERS.platform,
+    accessType:
+      accessParam && VALID_ACCESS.has(accessParam)
+        ? accessParam
+        : DEFAULT_FILTERS.accessType,
+    regionMode: regionModeParam === "single" ? "single" : "any",
+    selectedRegions:
+      selectedRegions.length > 0 ? selectedRegions : DEFAULT_FILTERS.selectedRegions,
+    country: (searchParams.get("country") || DEFAULT_FILTERS.country).toLowerCase(),
+    minRating,
+    genres,
+    yearMin,
+    yearMax,
+    query: searchParams.get("query") ?? "",
+    orderBy:
+      orderByParam && VALID_SORT.has(orderByParam)
+        ? orderByParam
+        : DEFAULT_FILTERS.orderBy,
+    orderDirection:
+      orderDirParam && VALID_DIRS.has(orderDirParam)
+        ? orderDirParam
+        : DEFAULT_FILTERS.orderDirection,
+    page: Math.max(1, parseNumberParam(searchParams.get("page")) ?? 1),
+  };
+
+  return { filters, cursors };
+}
+
+export async function GET(request: NextRequest) {
+  await connection();
+
+  try {
+    const { filters, cursors } = parseFilters(request.nextUrl.searchParams);
+    const data = await fetchMoviesFromApi(filters, cursors);
+
+    return NextResponse.json(data, {
+      status: 200,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    });
+  } catch (error) {
+    if (error instanceof StreamingApiError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+        },
+        {
+          status: error.status,
+          headers: { "Cache-Control": "no-store, max-age=0" },
+        },
+      );
+    }
+
+    const message = error instanceof Error ? error.message : "Failed to fetch movies";
+    return NextResponse.json(
+      { error: message, code: "INTERNAL_ERROR" },
+      {
+        status: 500,
+        headers: { "Cache-Control": "no-store, max-age=0" },
+      },
+    );
+  }
+}

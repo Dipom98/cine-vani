@@ -9,9 +9,11 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "streaming-availability": "^4.5.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

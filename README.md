@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hindi OTT Movie Index
 
-## Getting Started
+A standalone Next.js web application for discovering movies available in **Hindi** (original Hindi or Hindi-dubbed audio) on **Netflix** and **Amazon Prime Video**, with live data fetched via the **Streaming Availability API** and direct **IMDb** links and ratings.
 
-First, run the development server:
+## Features
+
+- **Hindi Original & Hindi Dubbed Filtering:** Switch between *Hindi Original or Dubbed*, *Hindi Original Only*, and *Hindi Dubbed Only* (verified against streaming audio track locales).
+- **Platform Filtering:** Filter by *Netflix or Prime Video*, *Netflix Only*, *Prime Video Only*, or *On Both*, plus *Subscription Only* vs *Sub / Rent / Buy*.
+- **Any Region or Single Country:** Sweep multiple major streaming markets (`IN`, `US`, `GB`, `AE`, `CA`, `AU`, `SG`, `DE`) and merge availability per movie, or lock to a single country.
+- **Minimum Rating 6.0 Default:** Adjustable from `0.0` to `9.5`, plus Genre tags, Release Year range, Sort Order, Keyword search, Title Search, and *Just Added (New)* OTT updates.
+- **Always Live Fetches:** Requests bypass Next.js response caching (`cache: "no-store"`) and expose a **Fetch Latest Data** refresh action with request telemetry.
+
+## Setup
+
+1. Get a free API key from [RapidAPI Streaming Availability](https://rapidapi.com/movie-of-the-night-movie-of-the-night-default/api/streaming-availability) or [Movie of the Night](https://www.movieofthenight.com/about/api).
+2. Add your key to `.env.local` (server-only, gitignored):
+
+```env
+STREAMING_AVAILABILITY_API_KEY=your_api_key_here
+```
+
+3. Run the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
