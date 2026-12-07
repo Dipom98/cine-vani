@@ -15,9 +15,18 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://cine-vani.vercel.app"),
   title: "CineVani — Hindi & South Indian OTT Movie Finder",
   description:
     "Discover Hindi original & Hindi-dubbed movies, including Tamil, Telugu, Malayalam, and Kannada cinema across Netflix, Prime Video, and top OTT platforms with IMDb ratings and personal watchlists.",
+  openGraph: {
+    title: "CineVani — Hindi & South Indian OTT Movie Finder",
+    description:
+      "Discover Hindi original & Hindi-dubbed movies, including Tamil, Telugu, Malayalam, and Kannada cinema across Netflix, Prime Video, and top OTT platforms.",
+    url: "https://cine-vani.vercel.app",
+    siteName: "CineVani",
+    type: "website",
+  },
 };
 
 export default function RootLayout({
