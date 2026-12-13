@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Globe,
   Star,
+  Tv,
   Volume2,
   X,
 } from "lucide-react";
@@ -82,6 +83,14 @@ export function MovieDetailModal({
 
   const isWant = watchStatus === "want_to_watch";
   const isWatched = watchStatus === "watched";
+  const isSeries = movie.showType === "series";
+  const yearLabel = isSeries
+    ? movie.firstAirYear
+      ? movie.lastAirYear && movie.lastAirYear !== movie.firstAirYear
+        ? `${movie.firstAirYear}–${movie.lastAirYear}`
+        : `${movie.firstAirYear}`
+      : null
+    : movie.releaseYear;
 
   return (
     <div
@@ -121,12 +130,27 @@ export function MovieDetailModal({
                 <Star className="h-3.5 w-3.5 fill-[#0B0C10]" />
                 {movie.ratingOutOf10.toFixed(1)} / 10
               </span>
-              {movie.releaseYear ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/60 px-2 py-0.5 text-xs font-semibold text-[#F4F1EA]">
+                {isSeries ? (
+                  <>
+                    <Tv className="h-3 w-3 text-[#00A8E1]" />
+                    <span>Web Series</span>
+                  </>
+                ) : (
+                  <span>Movie</span>
+                )}
+              </span>
+              {yearLabel ? (
                 <span className="rounded-md border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-xs tabular-nums text-[#F4F1EA]">
-                  {movie.releaseYear}
+                  {yearLabel}
                 </span>
               ) : null}
-              {movie.runtime ? (
+              {isSeries && movie.seasonCount ? (
+                <span className="rounded-md border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-xs tabular-nums text-[#F4F1EA]">
+                  {movie.seasonCount} Season{movie.seasonCount > 1 ? "s" : ""}
+                  {movie.episodeCount ? ` · ${movie.episodeCount} Episodes` : ""}
+                </span>
+              ) : movie.runtime ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/60 px-2 py-0.5 font-mono text-xs tabular-nums text-[#F4F1EA]">
                   <Clock className="h-3 w-3" />
                   {movie.runtime} min
@@ -216,12 +240,16 @@ export function MovieDetailModal({
           <div className="grid grid-cols-1 gap-4 rounded-xl border border-white/10 bg-[#0B0C10]/60 p-4 sm:grid-cols-2">
             <div>
               <span className="text-xs font-semibold text-[#767E8E]">
-                Directors
+                {isSeries ? "Creators" : "Directors"}
               </span>
               <p className="mt-1 text-xs text-[#F4F1EA]">
-                {movie.directors.length > 0
-                  ? movie.directors.join(", ")
-                  : "Not listed"}
+                {isSeries
+                  ? movie.creators && movie.creators.length > 0
+                    ? movie.creators.join(", ")
+                    : "Not listed"
+                  : movie.directors.length > 0
+                    ? movie.directors.join(", ")
+                    : "Not listed"}
               </p>
             </div>
             <div>

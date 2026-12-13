@@ -141,6 +141,7 @@ export const DEFAULT_GENRES: Array<{ id: string; name: string }> = [
 
 export const DEFAULT_FILTERS: MovieFilters = {
   mode: "discover",
+  contentType: "all",
   cinemaScope: "all",
   southIndianLang: "all",
   hindiMode: "all",

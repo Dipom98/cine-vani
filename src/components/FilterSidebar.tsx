@@ -20,6 +20,7 @@ import {
 import type {
   AccessTypeFilter,
   CinemaScope,
+  ContentTypeFilter,
   HindiLanguageMode,
   MovieFilters,
   PlatformMatchMode,
@@ -151,6 +152,40 @@ export function FilterSidebar({
           </button>
         </div>
       </div>
+
+      {/* Content Type: All vs Movies vs Web Series */}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-xs font-semibold text-[#A6ADBB]">
+          Format (Movies &amp; Web Series)
+        </legend>
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { value: "all", label: "All" },
+              { value: "movie", label: "Movies" },
+              { value: "series", label: "Web Series" },
+            ] as Array<{ value: ContentTypeFilter; label: string }>
+          ).map((item) => {
+            const active = filters.contentType === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() =>
+                  onChange({ ...filters, contentType: item.value, page: 1 })
+                }
+                className={`rounded-lg border px-2 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5C518] ${
+                  active
+                    ? "border-[#F5C518]/65 bg-[#F5C518]/15 text-[#F4F1EA]"
+                    : "border-white/10 bg-[#1B1E28]/60 text-[#A6ADBB] hover:border-white/25 hover:text-[#F4F1EA]"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
       {/* Cinema Scope: All vs South Indian Movies Only */}
       <fieldset className="flex flex-col gap-2">

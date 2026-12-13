@@ -52,6 +52,7 @@ function buildQueryString(
 ): string {
   const params = new URLSearchParams();
   params.set("mode", filters.mode);
+  params.set("contentType", filters.contentType);
   params.set("cinemaScope", filters.cinemaScope);
   params.set("southIndianLang", filters.southIndianLang);
   params.set("hindiMode", filters.hindiMode);
@@ -487,6 +488,19 @@ export function MoviesExplorer() {
 
   const activeFilterChips = useMemo(() => {
     const chips: Array<{ label: string; onClear?: () => void }> = [];
+
+    chips.push({
+      label:
+        filters.contentType === "all"
+          ? "Movies & Web Series"
+          : filters.contentType === "movie"
+            ? "Movies Only"
+            : "Web Series Only",
+      onClear:
+        filters.contentType !== "all"
+          ? () => applyFilters((p) => ({ ...p, contentType: "all", page: 1 }))
+          : undefined,
+    });
 
     if (filters.cinemaScope === "south_indian") {
       const langLabel =
@@ -985,7 +999,7 @@ export function MoviesExplorer() {
                   <Clapperboard className="h-9 w-9 text-[#767E8E]" />
                   <div className="max-w-md">
                     <h2 className="text-base font-semibold text-[#F4F1EA]">
-                      No matching movies found in this batch
+                      No matching movies or web series found in this batch
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-[#A6ADBB]">
                       Try broadening your genres, lowering the IMDb minimum rating, scanning the next page, or switching to a specific region like India (IN).
@@ -1046,7 +1060,7 @@ export function MoviesExplorer() {
                             <span>Fetching next batch...</span>
                           </>
                         ) : (
-                          <span>Load More Movies</span>
+                          <span>Load More Titles</span>
                         )}
                       </button>
                     </div>

@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Film,
   Star,
+  Tv,
 } from "lucide-react";
 import { ALL_PLATFORMS_MAP } from "@/lib/constants";
 import type { MovieItem, WatchStatus } from "@/types/movie";
@@ -62,6 +63,14 @@ export function MovieCard({
 
   const isWant = watchStatus === "want_to_watch";
   const isWatched = watchStatus === "watched";
+  const isSeries = movie.showType === "series";
+  const yearLabel = isSeries
+    ? movie.firstAirYear
+      ? movie.lastAirYear && movie.lastAirYear !== movie.firstAirYear
+        ? `${movie.firstAirYear}–${movie.lastAirYear}`
+        : `${movie.firstAirYear}`
+      : "—"
+    : (movie.releaseYear ?? "—");
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-white/10 bg-[#13151C] transition-colors hover:border-white/25">
@@ -95,6 +104,20 @@ export function MovieCard({
           </span>
         </div>
 
+        <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F4F1EA] ring-1 ring-white/20">
+          {isSeries ? (
+            <>
+              <Tv className="h-3 w-3 text-[#00A8E1]" />
+              <span>Web Series</span>
+            </>
+          ) : (
+            <>
+              <Film className="h-3 w-3 text-[#F5C518]" />
+              <span>Movie</span>
+            </>
+          )}
+        </span>
+
         {isWatched ? (
           <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 rounded-md bg-emerald-950/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/40">
             <CheckCircle2 className="h-3 w-3" />
@@ -120,8 +143,13 @@ export function MovieCard({
           </button>
 
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] tabular-nums text-[#A6ADBB]">
-            <span>{movie.releaseYear ?? "—"}</span>
-            {movie.runtime ? (
+            <span>{yearLabel}</span>
+            {isSeries && movie.seasonCount ? (
+              <span className="inline-flex items-center gap-1">
+                <Tv className="h-3 w-3 text-[#00A8E1]" />
+                {movie.seasonCount}S{movie.episodeCount ? ` · ${movie.episodeCount}Ep` : ""}
+              </span>
+            ) : movie.runtime ? (
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-3 w-3 text-[#767E8E]" />
                 {movie.runtime}m

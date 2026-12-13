@@ -1,5 +1,7 @@
 export type SearchMode = "discover" | "recent" | "title" | "watchlist" | "watched";
 
+export type ContentTypeFilter = "all" | "movie" | "series";
+
 export type CinemaScope = "all" | "south_indian";
 
 export type SouthIndianLanguage = "all" | "ta" | "te" | "ml" | "kn";
@@ -21,6 +23,7 @@ export type SortDirection = "desc" | "asc";
 
 export interface MovieFilters {
   mode: "discover" | "recent" | "title";
+  contentType: ContentTypeFilter;
   cinemaScope: CinemaScope;
   southIndianLang: SouthIndianLanguage;
   hindiMode: HindiLanguageMode;
@@ -68,6 +71,12 @@ export type HindiMatchType =
 
 export interface MovieItem {
   id: string;
+  showType?: "movie" | "series";
+  firstAirYear?: number | null;
+  lastAirYear?: number | null;
+  seasonCount?: number | null;
+  episodeCount?: number | null;
+  creators?: string[];
   imdbId: string;
   imdbUrl: string;
   tmdbId: string;

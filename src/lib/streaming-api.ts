@@ -61,6 +61,14 @@ function getClient(): {
   return { client, keyType };
 }
 
+function resolveApiShowType(
+  contentType: MovieFilters["contentType"],
+): streamingAvailability.ShowType | undefined {
+  if (contentType === "movie") return streamingAvailability.ShowType.Movie;
+  if (contentType === "series") return streamingAvailability.ShowType.Series;
+  return undefined;
+}
+
 function isHindiCode(code?: string): boolean {
   if (!code) return false;
   const normalized = code.trim().toLowerCase();
@@ -192,8 +200,10 @@ function mergeShowIntoMap(
   if (!existing) {
     const platforms = Array.from(new Set(offers.map((o) => o.serviceId)));
     const imdbId = show.imdbId || "";
+    const isSeries = show.showType === "series";
     movieMap.set(dedupeKey, {
       id: show.id,
+      showType: isSeries ? "series" : "movie",
       imdbId,
       imdbUrl: imdbId
         ? `https://www.imdb.com/title/${imdbId}/`
@@ -202,12 +212,17 @@ function mergeShowIntoMap(
       title: show.title,
       originalTitle: show.originalTitle || show.title,
       overview: show.overview || "",
-      releaseYear: show.releaseYear ?? null,
+      releaseYear: show.releaseYear ?? show.firstAirYear ?? null,
+      firstAirYear: show.firstAirYear ?? null,
+      lastAirYear: show.lastAirYear ?? null,
+      seasonCount: show.seasonCount ?? null,
+      episodeCount: show.episodeCount ?? null,
       runtime: show.runtime ?? null,
       ratingOutOf10: Number(((show.rating ?? 0) / 10).toFixed(1)),
       rawRating: show.rating ?? 0,
       genres: (show.genres ?? []).map((g) => ({ id: g.id, name: g.name })),
       directors: show.directors ?? [],
+      creators: show.creators ?? [],
       cast: show.cast ?? [],
       posterUrl:
         show.imageSet?.verticalPoster?.w480 ??
@@ -411,7 +426,8 @@ async function fetchSouthIndianMovies(
 
   const baseParams = {
     catalogs,
-    showType: streamingAvailability.ShowType.Movie,
+    showType: resolveApiShowType(filters.contentType),
+    seriesGranularity: "show" as const,
     genres: filters.genres.length > 0 ? filters.genres : undefined,
     genresRelation: filters.genres.length > 1 ? ("or" as const) : undefined,
     yearMin: filters.yearMin,
@@ -513,7 +529,8 @@ async function fetchDiscoverMovies(
 
   const baseParams = {
     catalogs,
-    showType: streamingAvailability.ShowType.Movie,
+    showType: resolveApiShowType(filters.contentType),
+    seriesGranularity: "show" as const,
     genres: filters.genres.length > 0 ? filters.genres : undefined,
     genresRelation: filters.genres.length > 1 ? ("or" as const) : undefined,
     yearMin: filters.yearMin,
@@ -765,7 +782,7 @@ async function fetchRecentMovies(
         country,
         changeType: streamingAvailability.ChangeType.New,
         itemType: streamingAvailability.ItemType.Show,
-        showType: streamingAvailability.ShowType.Movie,
+        showType: resolveApiShowType(filters.contentType),
         catalogs,
         orderDirection: "desc",
         cursor: cursors[cursorKey],
@@ -861,7 +878,8 @@ async function fetchTitleSearchMovies(
       const shows = await client.showsApi.searchShowsByTitle({
         title,
         country,
-        showType: streamingAvailability.ShowType.Movie,
+        showType: resolveApiShowType(filters.contentType),
+        seriesGranularity: "show",
       });
       return { country, shows };
     }),

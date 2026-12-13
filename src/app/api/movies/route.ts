@@ -4,6 +4,7 @@ import { fetchMoviesFromApi, StreamingApiError } from "@/lib/streaming-api";
 import type {
   AccessTypeFilter,
   CinemaScope,
+  ContentTypeFilter,
   HindiLanguageMode,
   MovieFilters,
   PlatformMatchMode,
@@ -13,6 +14,7 @@ import type {
 } from "@/types/movie";
 
 const VALID_MODES = new Set<MovieFilters["mode"]>(["discover", "recent", "title"]);
+const VALID_CONTENT_TYPES = new Set<ContentTypeFilter>(["all", "movie", "series"]);
 const VALID_SCOPES = new Set<CinemaScope>(["all", "south_indian"]);
 const VALID_SOUTH_LANGS = new Set<SouthIndianLanguage>([
   "all",
@@ -49,6 +51,7 @@ function parseFilters(searchParams: URLSearchParams): {
   cursors: Record<string, string>;
 } {
   const modeParam = searchParams.get("mode") as MovieFilters["mode"] | null;
+  const contentTypeParam = searchParams.get("contentType") as ContentTypeFilter | null;
   const scopeParam = searchParams.get("cinemaScope") as CinemaScope | null;
   const southLangParam = searchParams.get(
     "southIndianLang",
@@ -107,6 +110,10 @@ function parseFilters(searchParams: URLSearchParams): {
   const filters: MovieFilters = {
     mode:
       modeParam && VALID_MODES.has(modeParam) ? modeParam : DEFAULT_FILTERS.mode,
+    contentType:
+      contentTypeParam && VALID_CONTENT_TYPES.has(contentTypeParam)
+        ? contentTypeParam
+        : DEFAULT_FILTERS.contentType,
     cinemaScope:
       scopeParam && VALID_SCOPES.has(scopeParam)
         ? scopeParam
